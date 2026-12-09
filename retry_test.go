@@ -90,6 +90,23 @@ func TestFetchStopsOnClientError(t *testing.T) {
 	}
 }
 
+func TestFetchContextCanceled(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	g := NewGetter(3, NewBackoff(time.Millisecond, time.Millisecond, 0, 4))
+	g.Sleep = noSleep
+	res := g.Fetch(ctx, srv.URL)
+	if res.Err == nil {
+		t.Fatalf("expected canceled error: %#v", res)
+	}
+}
+
 func TestRetryable(t *testing.T) {
 	cases := map[int]bool{429: true, 500: true, 503: true, 404: false, 200: false}
 	for code, want := range cases {
